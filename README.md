@@ -1,8 +1,24 @@
-# Gemini Decision 2 Guardian（V2.6 双层反偷懒全自动版）
+# Gemini Decision 2 Guardian（V2.6.1 双层反偷懒全自动版）
 
-面向 Antigravity 全局环境的「AI 神经反射层」插件：基于 Google `gemini-decision-2`（\$0.10 / 1M 输入 tokens，0 输出 tokens，约 450ms），零第三方依赖，严格 Fail-Open，全链路出站密钥脱敏。
+面向 Antigravity 全局环境的「AI 神经反射层」插件：基于 Google `gemini-decision-2`（$0.10 / 1M 输入 tokens，0 输出 tokens，约 450ms），零第三方依赖，严格 Fail-Open，全链路出站密钥脱敏。
 
-## 核心能力（V2.6 全量）
+## 快速安装
+
+```bash
+git clone https://github.com/gangtiexia007/decision-guardian.git
+cd decision-guardian
+./install.sh
+```
+
+随后打开 `~/.gemini/config/plugins/decision-guardian/.env` 填入你的 `GEMINI_API_KEY`（可在 [Google AI Studio](https://aistudio.google.com/api-keys) 获取），Antigravity 下一轮对话自动热生效，无需重启。
+
+如需仅对单个项目生效（团队共享）：
+
+```bash
+./install.sh --workspace /path/to/your-project
+```
+
+## 核心能力（V2.6.1 全量）
 
 1. **新会话项目级递增中文编号（`SessionStart` + `title_sync.py`）**：每个新会话首轮自动分配所属项目下一个 `01 / 02 / 03...` 编号与目标导向中文标题，历史编号永不重排。
 2. **智能会话守门员 & `auto` 自动拉新会话（`PreInvocation`）**：防 Swarm/子智能体回调刷屏去重；长会话提醒 `/compact`；换无关话题或 80K+ 换阶段自动拉起带项目递增中文编号 + 推荐模型档位 + 交接包的新会话。
