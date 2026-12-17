@@ -1,0 +1,8 @@
+# Secrets & local runtime state (never commit)
+.env
+.env.local
+logs/
+__pycache__/
+*.py[cod]
+.DS_Store
+*.tmp

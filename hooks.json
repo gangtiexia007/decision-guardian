@@ -1,0 +1,38 @@
+{
+  "decision-guardian": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./scripts/run_guardian.sh --event session-start",
+        "timeout": 4
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "./scripts/run_guardian.sh --event pre-invocation",
+        "timeout": 6
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./scripts/run_guardian.sh --event pre-tool-use",
+            "timeout": 6
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "./scripts/run_guardian.sh --event stop",
+        "timeout": 8
+      }
+    ]
+  }
+}

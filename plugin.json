@@ -1,0 +1,16 @@
+{
+  "name": "decision-guardian",
+  "displayName": "Gemini Decision 2 Guardian",
+  "version": "2.6.1",
+  "description": "基于 Gemini Decision 2 的 Antigravity 全局 AI 神经反射层：双层反偷懒质检、零口令自动交付分级、会话自动分流与项目递增中文编号、死循环熔断与命令/写文件语义保镖。",
+  "author": {
+    "name": "gangtiexia007",
+    "url": "https://github.com/gangtiexia007"
+  },
+  "repository": "https://github.com/gangtiexia007/decision-guardian",
+  "suggestedPrompts": [
+    "运行 decision-guardian 复盘报告并帮我分析近 7 天质检与延迟",
+    "帮我同步补齐当前所有未编号会话的中文递增标题",
+    "基于 decision-patterns Skill 为我的应用设计 Gemini Decision 2 路由与护栏"
+  ]
+}

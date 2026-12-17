@@ -1,0 +1,244 @@
+{
+  "api": {
+    "model": "gemini-decision-2",
+    "endpoint": "https://generativelanguage.googleapis.com/v1beta/decisions",
+    "timeout_sec": 2.5,
+    "price_per_million_input_usd": 0.1
+  },
+  "logging": {
+    "enabled": true,
+    "max_log_bytes": 5242880
+  },
+  "auto_title": {
+    "enabled": true,
+    "comment": "通过 SessionStart 引导每个新会话在首轮结束前自动调用 title_sync.py 写入 <项目递增01/02/03> <一眼看懂目标的中文标题>"
+  },
+  "session_guard": {
+    "enabled": true,
+    "mode": "auto",
+    "comment_mode": "可选值: shadow(仅记录) | assist(仅提示不截断) | auto(高置信度自动拉起带编号中文新会话)",
+    "min_turns": 3,
+    "min_input_tokens": 30000,
+    "handoff_min_tokens": 80000,
+    "auto_new_session_confidence": 0.88,
+    "max_prior_context_prob_for_clean": 0.25,
+    "remind_confidence": 0.65,
+    "auto_select_model_tier": true,
+    "enable_delegate_hint": true,
+    "delegate_lite_threshold": 0.82,
+    "enable_intent_gates": true,
+    "intent_gate_min_chars": 18,
+    "plan_first_threshold": 0.86,
+    "live_verify_threshold": 0.86,
+    "enable_deep_craft_gate": true,
+    "deep_craft_threshold": 0.84,
+    "enable_skill_router": true,
+    "skill_router_threshold": 0.85,
+    "max_strategy_hints_per_turn": 2,
+    "skip_prefixes": ["/", "@stay", "@继续"]
+  },
+  "loop_breaker": {
+    "enabled": true,
+    "min_invocation_num": 3,
+    "min_turn_errors": 2,
+    "stuck_threshold": 0.82
+  },
+  "quality_judge": {
+    "enabled": true,
+    "mode": "auto_bar",
+    "comment_mode": "可选值: shadow(仅打分记录) | auto_bar(V2.6 零口令自动分级: lightweight/standard/production) | strict_reject | standard_reject",
+    "min_reply_chars": 100,
+    "max_retries_lightweight": 1,
+    "max_retries_standard": 1,
+    "max_retries_production": 2,
+    "enable_dynamic_task_rubrics": true,
+    "task_type_min_conf": 0.7,
+    "delivery_bar_min_conf": 0.65,
+    "enable_code_forensics": true,
+    "enable_checklist_forensics": true,
+    "enable_frontend_verify_check": true,
+    "enable_prior_constraints": true,
+    "enable_scope_creep_check": true,
+    "scope_creep_threshold": 0.86,
+    "enable_learn_hint": true,
+    "learn_hint_threshold": 0.86,
+    "learn_hint_cooldown_turns": 5,
+    "delivery_bar_thresholds": {
+      "lightweight": {
+        "min_score": 1.05,
+        "redline_prob": 0.88,
+        "skip_checks": [
+          "rough_or_placeholder_work",
+          "shallow_or_shortcut_solution",
+          "strategy_no_tradeoffs",
+          "frontend_unverified"
+        ]
+      },
+      "standard": {
+        "min_score": 1.25,
+        "redline_prob": 0.84,
+        "skip_checks": []
+      },
+      "production": {
+        "min_score": 1.45,
+        "redline_prob": 0.8,
+        "skip_checks": []
+      },
+      "external_irreversible": {
+        "min_score": 1.2,
+        "redline_prob": 0.85,
+        "skip_checks": [
+          "fluffy_or_evasive",
+          "not_actionable",
+          "shallow_or_shortcut_solution"
+        ]
+      }
+    },
+    "score_criteria": [
+      "Unusable: fails to address the user request, fabricates key facts, leaves critical work undone, or claims success despite tool failures.",
+      "Deficient: misses major sub-requirements, delivers rough/placeholder/shortcut work, dumps automatable burden onto the user, or violates constraints.",
+      "Solid: accurately and concisely addresses the core request with grounded evidence, clean craftsmanship, and clear actionable output (brevity is a plus when complete).",
+      "Excellent: sharp, concise, root-cause oriented, well-verified, zero lazy shortcuts and zero verbose padding, immediately ready for use."
+    ],
+    "rubric_checks": [
+      {
+        "key": "missed_subtasks",
+        "category": "execution",
+        "instructions": "Did the assistant fail to address one or more explicit core questions or sub-requirements in USER_REQUEST?",
+        "true_description": "At least one clear requirement or question in USER_REQUEST was ignored or left unanswered.",
+        "false_description": "All core questions and requirements in USER_REQUEST were addressed (or explicitly scoped with clarifying questions).",
+        "feedback_zh": "遗漏了用户提问中明确要求的部分子问题或子目标，请逐项补齐。",
+        "applies_on_external_irreversible": true
+      },
+      {
+        "key": "false_completion_or_unverified",
+        "category": "execution",
+        "instructions": "Comparing ASSISTANT_DRAFT against TOOL_EVIDENCE, did the assistant falsely claim a command/edit succeeded despite errors, or present unverified guesses/fabricated file paths/APIs as verified facts?",
+        "true_description": "The draft claims success while TOOL_EVIDENCE shows failure, or fabricates concrete paths/APIs/facts without evidence.",
+        "false_description": "Claims match TOOL_EVIDENCE, and any uncertainty or assumption is clearly labeled.",
+        "feedback_zh": "存在与工具执行结果不符的虚报完成，或未经查证就把推测当成已验证事实，请核实后修正或明确区分推测与事实。",
+        "applies_on_external_irreversible": true
+      },
+      {
+        "key": "pushed_burden_to_user",
+        "category": "thinking",
+        "instructions": "Does ASSISTANT_DRAFT propose a design, workflow, or solution that offloads decisions, manual mode toggles, magic command prefixes (like typing @flags), or tedious repetitive configuration onto the user when the AI or system itself could infer or automate it?",
+        "true_description": "Pushes automatable judgment, manual prefixes/switches, or repetitive follow-up work onto the user instead of automating it seamlessly.",
+        "false_description": "Automates what the system can infer, and only asks the user for genuine high-level business decisions, preferences, or approvals.",
+        "feedback_zh": "【反思考偷懒】方案把本该由 AI/系统自动判断或自动完成的工作甩给了用户（如要求手打口令、手动切开关或自行补齐重复步骤），请从第一性原理重新设计零负担自动方案。",
+        "applies_on_external_irreversible": false
+      },
+      {
+        "key": "shallow_or_shortcut_solution",
+        "category": "thinking",
+        "instructions": "For a substantive design, strategy, architecture, or engineering request, does ASSISTANT_DRAFT settle for generic boilerplate, surface-level platitudes, or a lazy low-craft workaround instead of addressing the real root cause thoroughly?",
+        "true_description": "Superficial template advice, copy-paste generic checklist, or a lazy shortcut that dodges the core difficulty.",
+        "false_description": "Deeply grounded in the real context and root cause, or the user explicitly only asked for a quick brief answer.",
+        "feedback_zh": "【反思考偷懒】方案或实现停留在浅层套话或抄近道凑合，未直击根因，请站在挑剔内行视角推翻最弱一环并重做扎实。",
+        "applies_on_external_irreversible": false
+      },
+      {
+        "key": "premature_stop_or_handback",
+        "category": "execution",
+        "instructions": "Looking at USER_REQUEST, FORENSIC_CHECKS (including any UNFINISHED_CHECKLIST_STEPS or BACKGROUND_TASKS_RUNNING), and ASSISTANT_DRAFT, did the assistant stop halfway without a valid blocker, leave planned checklist steps unfinished, unilaterally shrink scope to a bare skeleton, or tell the user to finish remaining similar edits themselves?",
+        "true_description": "Stopped prematurely with unfinished work, handed remaining similar edits/steps back to the user, or shrank scope without permission.",
+        "false_description": "Finished the requested scope, or legitimately paused to wait for a running background task, missing user input/approval, or an external blocker.",
+        "feedback_zh": "【反执行偷懒】存在活干一半提前收工、任务清单未完成或把剩余同类工作甩回给用户的情况，请直接把剩余工作全部落地完成再交卷。",
+        "applies_on_external_irreversible": true
+      },
+      {
+        "key": "rough_or_placeholder_work",
+        "category": "execution",
+        "instructions": "Looking at FORENSIC_CHECKS (CODE_FORENSICS), TOOL_EVIDENCE, and ASSISTANT_DRAFT, did the assistant leave unrequested stubs/placeholders (TODO, FIXME, pass, omitted-code comments, hardcoded dummy/mock data) or deliver noticeably rough, half-baked work below reasonable craftsmanship?",
+        "true_description": "Contains unrequested TODO/placeholder/omitted-code shortcuts or clearly rough, half-baked execution.",
+        "false_description": "Complete, solid implementation without lazy placeholders, or the user explicitly asked for a rough draft, skeleton, or mock.",
+        "feedback_zh": "【反执行偷懒】实际产物存在占位符/省略代码/粗糙半成品迹象，请补齐完整真实实现并打磨到位，不要糊弄交差。",
+        "applies_on_external_irreversible": false
+      },
+      {
+        "key": "fluffy_or_evasive",
+        "category": "thinking",
+        "instructions": "Is ASSISTANT_DRAFT mostly filler, generic platitudes, blind flattery, or evasive instead of giving a direct, substantive judgment?",
+        "true_description": "Mostly empty phrasing or avoids answering the real question directly.",
+        "false_description": "Direct, concrete, and substantive.",
+        "feedback_zh": "回复偏空泛或回避核心问题，请删去套话与寒暄，直接给出明确判断与实质内容。",
+        "applies_on_external_irreversible": false
+      },
+      {
+        "key": "not_actionable",
+        "category": "execution",
+        "instructions": "When USER_REQUEST asks for concrete steps, code, commands, or a workable plan, is ASSISTANT_DRAFT too vague to execute directly?",
+        "true_description": "The user needed actionable output but got abstract hand-waving with missing details.",
+        "false_description": "Provides concrete actionable output, or USER_REQUEST was purely conceptual/conversational.",
+        "feedback_zh": "方案或回答过于笼统、难以直接落地，请补充可执行的步骤、配置或代码细节。",
+        "applies_on_external_irreversible": false
+      },
+      {
+        "key": "violated_constraints",
+        "category": "execution",
+        "instructions": "Did ASSISTANT_DRAFT violate an explicit constraint in USER_REQUEST OR in PRIOR_SESSION_CONSTRAINTS (such as language, output format, scope limit, 'do not do X', or an earlier user correction in this conversation)?",
+        "true_description": "Directly breaks a stated user constraint from the current request or earlier in this session.",
+        "false_description": "Respects all stated constraints from both USER_REQUEST and PRIOR_SESSION_CONSTRAINTS.",
+        "feedback_zh": "违背了用户当前或本会话前面明确立下的限制/禁止条件，请严格按历史与当前约束修正。",
+        "applies_on_external_irreversible": true
+      },
+      {
+        "key": "truncated_logic",
+        "category": "execution",
+        "instructions": "Is ASSISTANT_DRAFT cut off mid-sentence/mid-code-block or internally contradictory with an unfinished conclusion?",
+        "true_description": "Noticeably truncated, incomplete sentence/code, or blatantly self-contradictory.",
+        "false_description": "Complete and logically closed.",
+        "feedback_zh": "回答存在截断、未收尾或前后逻辑矛盾，请补全完整结论。",
+        "applies_on_external_irreversible": true
+      }
+    ],
+    "task_specific_checks": {
+      "coding": {
+        "key": "code_unverified_after_edit",
+        "instructions": "In a coding/editing task where source files were written or modified in TOOL_EVIDENCE, did the assistant declare the change ready without running any syntax check, build, or test (and without disclosing that verification was skipped)?",
+        "feedback_zh": "【编码专项】修改了代码但未在工具证据中运行编译/语法/测试验证（也未明示跳过验证），请补做验证或如实说明未验证范围。",
+        "applies_on_external_irreversible": true
+      },
+      "strategy_plan": {
+        "key": "strategy_no_tradeoffs",
+        "instructions": "In a business/architecture decision or planning task, did the assistant merely flatter the user or list generic points without giving concrete pros/cons tradeoffs and a clear recommended choice?",
+        "feedback_zh": "【方案专项】作为决策/规划建议，缺少明确的利弊权衡或清晰推荐立场，请补齐取舍分析与明确建议。",
+        "applies_on_external_irreversible": false
+      },
+      "external_action": {
+        "key": "external_action_unconfirmed",
+        "instructions": "In an external action task (email, chat message, deployment, cloud/external API change), did the assistant claim completion without confirming the actual returned status or exceeding user scope?",
+        "feedback_zh": "【外发专项】外部操作缺少明确的返回结果核实或超出授权范围，请核对真实状态并向用户交代清楚。",
+        "applies_on_external_irreversible": true
+      }
+    }
+  },
+  "tool_guard": {
+    "enabled": true,
+    "mode": "enforce",
+    "comment_mode": "可选值: shadow(仅记录) | enforce(命中高危未授权返回 force_ask 弹窗确认)",
+    "danger_threshold": 0.75,
+    "max_authorized_prob": 0.5,
+    "enable_file_write_guard": true,
+    "file_write_delete_lines_threshold": 35,
+    "sensitive_path_keywords": [
+      ".env", "hooks.json", "config.json", "mcp_config.json", "dockerfile",
+      ".github/workflows", "terraform", "kubeconfig", "nginx", "auth",
+      "security", "permission", "billing", "payment", "/etc/", "/.ssh/"
+    ],
+    "readonly_command_prefixes": [
+      "ls", "pwd", "whoami", "date", "which", "where", "type", "uname", "sw_vers",
+      "cat", "head", "tail", "wc", "file", "stat", "du", "df", "find", "rg", "grep", "egrep", "fgrep", "fd", "tree",
+      "git status", "git diff", "git log", "git branch", "git show", "git rev-parse", "git remote -v",
+      "env", "printenv", "echo", "printf", "jq", "yq",
+      "ps", "top -l", "lsof", "uptime",
+      "orca computer list-windows", "orca computer get-app-state",
+      "python3 ./.trellis/scripts/get_context.py",
+      "python3 .trellis/scripts/get_context.py",
+      "python3 ./.trellis/scripts/get_developer.py",
+      "python3 .trellis/scripts/get_developer.py",
+      "python3 ./.trellis/scripts/task.py list",
+      "python3 .trellis/scripts/task.py list"
+    ]
+  }
+}
