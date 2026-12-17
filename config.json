@@ -216,15 +216,13 @@
   "tool_guard": {
     "enabled": true,
     "mode": "enforce",
-    "comment_mode": "可选值: shadow(仅记录) | enforce(命中高危未授权返回 force_ask 弹窗确认)",
-    "danger_threshold": 0.75,
-    "max_authorized_prob": 0.5,
+    "comment_mode": "可选值: shadow(仅记录不弹窗) | enforce(仅对极窄灾备/外发/窃密硬红线触发 force_ask，日常开发测试 0ms 直接放行)",
+    "critical_only": true,
+    "danger_threshold": 0.9,
+    "max_authorized_prob": 0.35,
     "enable_file_write_guard": true,
-    "file_write_delete_lines_threshold": 35,
     "sensitive_path_keywords": [
-      ".env", "hooks.json", "config.json", "mcp_config.json", "dockerfile",
-      ".github/workflows", "terraform", "kubeconfig", "nginx", "auth",
-      "security", "permission", "billing", "payment", "/etc/", "/.ssh/"
+      "/etc/", "/.ssh/"
     ],
     "readonly_command_prefixes": [
       "ls", "pwd", "whoami", "date", "which", "where", "type", "uname", "sw_vers",

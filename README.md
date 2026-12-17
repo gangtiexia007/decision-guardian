@@ -1,4 +1,4 @@
-# Gemini Decision 2 Guardian（V2.6.1 双层反偷懒全自动版）
+# Gemini Decision 2 Guardian（V2.6.2 双层反偷懒全自动版）
 
 面向 Antigravity 全局环境的「AI 神经反射层」插件：基于 Google `gemini-decision-2`（$0.10 / 1M 输入 tokens，0 输出 tokens，约 450ms），零第三方依赖，严格 Fail-Open，全链路出站密钥脱敏。
 
@@ -31,7 +31,7 @@ cd decision-guardian
    - 精准区分本地开发（成品档允许最多 2 次自动返工）与外部不可逆副作用（严锁 1 次并防重放）。
 5. **60+ 高频领域 Skill 智能点名（`PreInvocation`）**：自动识别飞书、即梦/小云雀、Google Flow/Colab/NotebookLM、Gemini API、拓竹 3D 打印、深度商业策略等场景并提醒主模型先读对应 Skill。
 6. **Agent 死循环熔断器（`PreInvocation`, `invocationNum >= 3`）**：连续报错原地打转时自动熔断逼停盲试。
-7. **命令 + 敏感文件写入双语义保镖（`PreToolUse`）**：只读命令与常规编码 0ms 放行，高危未授权操作与硬编码凭据/安全降级触发 `force_ask` 弹窗。
+7. **极窄灾备安全保镖（`PreToolUse`）**：日常开发、测试、构建与业务改码 0ms 直接放行零打扰，仅对不可逆删非临时目录、强推/删库/发布部署、窃密外传及源码硬编码明文密钥触发 `force_ask` 确认。
 8. **高价值经验沉淀提示 + 业务复用 Skill**：自动提示 `/learn` 沉淀；附带 `skills/decision-patterns/SKILL.md`。
 
 ## 常用维护命令

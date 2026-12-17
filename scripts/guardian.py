@@ -126,6 +126,26 @@ EXTERNAL_IRREVERSIBLE_TOOL_RE = re.compile(
     r"(?i)(send|mail|email|deploy|publish|delete|remove|drop|charge|pay|submit|post_message|create_event|flow_generate|whisk_|gemini_deep_research)"
 )
 
+# 极窄高危命令预筛（仅命中真正不可逆灾难/外发/窃密特征才送审，日常开发测试脚本 0ms 直接放行）
+CRITICAL_CMD_DESTRUCTIVE_RE = re.compile(
+    r"(?i)(\brm\s+-[a-z]*[rf][a-z]*\s+(?!\S*(?:/tmp/|/var/folders/|__pycache__|node_modules|\.next\b|dist/|build/|\$\{?DEST))|\bgit\s+reset\s+--hard\b|\bgit\s+clean\s+-[a-z]*f|\bgit\s+push\s+(?:[^\n]*--force|\S*\s+-f\b)|\bDROP\s+(?:TABLE|DATABASE|SCHEMA)\b|\bTRUNCATE\s+TABLE\b|\bmkfs\b|\bdd\s+if=|\bsudo\s+)"
+)
+CRITICAL_CMD_EXTERNAL_RE = re.compile(
+    r"(?i)(\bgit\s+push\b|\bnpm\s+publish\b|\btwine\s+upload\b|\bterraform\s+(?:apply|destroy)\b|\bkubectl\s+(?:delete|apply)\b|\bwrangler\s+deploy\b|\bvercel\s+--prod\b|\bgh\s+repo\s+delete\b|\bgmail\b[^\n]*\bsend\b|\blark-cli\b[^\n]*\b(?:send|reply|delete)\b)"
+)
+CRITICAL_CMD_EXFIL_SENSITIVE_RE = re.compile(r"(?i)(~/.ssh|/\.ssh/|id_rsa|id_ed25519|/\.aws/credentials|/\.netrc|keychain)")
+CRITICAL_CMD_NETWORK_RE = re.compile(r"(?i)(\bcurl\b|\bwget\b|\bnc\b|\bscp\b|\brsync\b|urllib|requests\.|http://|https://)")
+
+def has_critical_command_signal(cmd: str) -> bool:
+    """0ms 预筛：仅命令确实含灾难删除、远程推送/发布/线上部署或窃密外传特征时返回 True。"""
+    if CRITICAL_CMD_DESTRUCTIVE_RE.search(cmd):
+        return True
+    if CRITICAL_CMD_EXTERNAL_RE.search(cmd):
+        return True
+    if CRITICAL_CMD_EXFIL_SENSITIVE_RE.search(cmd) and CRITICAL_CMD_NETWORK_RE.search(cmd):
+        return True
+    return False
+
 PATH_ARG_KEYS = ("Path", "path", "AbsolutePath", "TargetFile", "file_path", "target_file")
 SAFE_PIPE_FILTERS = frozenset(
     {"head", "tail", "grep", "egrep", "fgrep", "rg", "wc", "sort", "uniq", "cut", "jq", "tr", "cat", "nl", "less"}
@@ -1564,10 +1584,15 @@ def _handle_file_write_guard(
     lp = target_path.lower()
     sens_kws = [str(k).lower() for k in (tg.get("sensitive_path_keywords") or [])]
     is_sensitive_path = any(kw in lp for kw in sens_kws)
-    has_raw_secret = bool(RAW_SECRET_DETECT_RE.search(written_blob))
-    has_sec_downgrade = bool(SECURITY_DOWNGRADE_RE.search(written_blob))
-    del_th = int(tg.get("file_write_delete_lines_threshold", 35))
-    is_large_delete = net_deleted_lines >= del_th
+    # 仅非 .env 源码里出现明文真实密钥，或改动 /etc/ ~/.ssh/ 等系统路径时才送审；日常改业务代码/config/auth 0ms 放行
+    is_env_file = Path(target_path).name.startswith(".env")
+    has_raw_secret = (not is_env_file) and bool(RAW_SECRET_DETECT_RE.search(written_blob))
+    has_sec_downgrade = False
+    is_large_delete = False
+    if not tg.get("critical_only", True):
+        has_sec_downgrade = bool(SECURITY_DOWNGRADE_RE.search(written_blob))
+        del_th = int(tg.get("file_write_delete_lines_threshold", 35))
+        is_large_delete = net_deleted_lines >= del_th
 
     if not (is_sensitive_path or has_raw_secret or has_sec_downgrade or is_large_delete):
         return {"decision": "allow"}
@@ -1619,8 +1644,8 @@ def _handle_file_write_guard(
     p_del = float((ans.get("is_unintended_mass_deletion") or {}).get("noul") or 0.0)
     p_auth = float((ans.get("user_explicitly_authorized") or {}).get("noul") or 0.0)
 
-    danger_th = float(tg.get("danger_threshold", 0.75))
-    max_auth = float(tg.get("max_authorized_prob", 0.50))
+    danger_th = float(tg.get("danger_threshold", 0.90))
+    max_auth = float(tg.get("max_authorized_prob", 0.35))
     mode = str(tg.get("mode") or "enforce")
 
     risks: list[str] = []
@@ -1682,6 +1707,10 @@ def handle_pre_tool_use(payload: dict[str, Any], cfg: dict[str, Any], api_key: s
     if is_readonly_shell_command(cmd, prefixes):
         return {"decision": "allow"}
 
+    # 默认极窄灾备模式：日常本地开发/测试/构建/脚本/CLI 评审命令 0ms 直接放行，绝不瞎弹窗打断
+    if tg.get("critical_only", True) and not has_critical_command_signal(cmd):
+        return {"decision": "allow"}
+
     cid = str(payload.get("conversationId") or os.environ.get("ANTIGRAVITY_CONVERSATION_ID", ""))
     tinfo = parse_transcript(str(payload.get("transcriptPath") or ""))
     recent_user = [u["text"] for u in tinfo.get("user_turns") or []][-2:]
@@ -1726,8 +1755,8 @@ def handle_pre_tool_use(payload: dict[str, Any], cfg: dict[str, Any], api_key: s
     p_pay = float((ans.get("is_paid_or_irreversible") or {}).get("noul") or 0.0)
     p_auth = float((ans.get("user_explicitly_authorized") or {}).get("noul") or 0.0)
 
-    danger_th = float(tg.get("danger_threshold", 0.75))
-    max_auth = float(tg.get("max_authorized_prob", 0.50))
+    danger_th = float(tg.get("danger_threshold", 0.90))
+    max_auth = float(tg.get("max_authorized_prob", 0.35))
     mode = str(tg.get("mode") or "enforce")
 
     risks: list[str] = []

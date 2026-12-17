@@ -1,7 +1,7 @@
 {
   "name": "decision-guardian",
   "displayName": "Gemini Decision 2 Guardian",
-  "version": "2.6.1",
+  "version": "2.6.2",
   "description": "基于 Gemini Decision 2 的 Antigravity 全局 AI 神经反射层：双层反偷懒质检、零口令自动交付分级、会话自动分流与项目递增中文编号、死循环熔断与命令/写文件语义保镖。",
   "author": {
     "name": "gangtiexia007",
