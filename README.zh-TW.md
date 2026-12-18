@@ -1,6 +1,14 @@
 # Gemini Decision 2 Guardian (`v2.7.0`)
 
-[简体中文](README.md) · **繁體中文** · [English](README.en.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · **繁體中文**
+
+[![Release](https://img.shields.io/badge/release-v2.7.0-2563eb?style=flat-square)](https://github.com/gangtiexia007/decision-guardian/releases/tag/v2.7.0)
+[![License: MIT](https://img.shields.io/badge/license-MIT-10b981?style=flat-square)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.9%2B%20%7C%20zero%20deps-f59e0b?style=flat-square)](scripts/guardian.py)
+[![Powered by](https://img.shields.io/badge/Gemini%20Decision%202-0%20output%20tokens-8b5cf6?style=flat-square)](https://ai.google.dev/)
+[![Antigravity Plugin](https://img.shields.io/badge/Antigravity-global%20plugin-0ea5e9?style=flat-square)](plugin.json)
+
+![Gemini Decision 2 Guardian](assets/social-preview.png)
 
 > 專為 **Antigravity** 打造的全域「AI 神經反射層」外掛 —— 基於 Google `gemini-decision-2`（`v1beta/decisions`，**$0.10 / 1M 輸入 tokens，0 輸出 tokens，平均約 450ms**），純 Python 標準函式庫零第三方依賴，嚴格 Fail-Open，全鏈路出站密鑰去敏。
 
@@ -222,6 +230,10 @@ decision-guardian/
 ├── hooks.json                     # 生命週期掛鉤設定 (含預設關閉的獨立 tool-guard)
 ├── config.json                    # 門檻、檔位與熱開關設定
 ├── install.sh                     # macOS / Linux 一鍵安裝與無損升級腳本
+├── LICENSE                        # MIT 開源授權
+├── README.md                      # 英文主文件 (預設)
+├── README.zh-CN.md                # 简体中文详细文档
+├── README.zh-TW.md                # 繁體中文詳細文件
 ├── .env.example                   # API Key 設定範本
 ├── rules/
 │   └── AGENTS.md                  # ~220 字精簡交付底線規則
@@ -244,4 +256,4 @@ decision-guardian/
 * **升級依模型視窗自適應上下文提醒**：自動區分 512K（`240K` 溫和 / `350K` 高水位）與 200K（`100K` / `140K`）模型視窗，取消過早的 120K 焦慮彈窗，`/compact` 回落後自動重設檔位；同步調高 `new_session_handoff` 門檻並排除「確認開工」誤切。
 * **拆分並預設關閉 `PreToolUse` 保鑣**：零延遲、零誤攔彈窗（交回原生審批）；同步收窄可選保鑣正則，單檔 `rm -f` 0ms 放行。
 * **強化本機通訊穩定度**：本機 `ConversationService` 請求繞過系統 HTTP 代理（免疫 Clash/Surge 等代理干擾），新增 30 分鐘子智能體 404 負快取；死迴圈熔斷新增無新錯冷卻與單輪上限。
-* **完善三語詳細文件**：提供簡體中文（`README.md`）、繁體中文（`README.zh-TW.md`）與英文（`README.en.md`）完整說明。
+* **完善三語詳細文件**：提供英文主文件（`README.md`）、簡體中文（`README.zh-CN.md`）與繁體中文（`README.zh-TW.md`）完整說明，並附 MIT 開源授權。

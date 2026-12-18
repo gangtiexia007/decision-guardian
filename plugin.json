@@ -7,6 +7,7 @@
     "name": "gangtiexia007",
     "url": "https://github.com/gangtiexia007"
   },
+  "homepage": "https://github.com/gangtiexia007/decision-guardian",
   "repository": "https://github.com/gangtiexia007/decision-guardian",
   "suggestedPrompts": [
     "运行 decision-guardian 复盘报告并帮我分析近 7 天质检与延迟",
