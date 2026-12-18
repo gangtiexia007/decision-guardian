@@ -15,6 +15,16 @@
         "timeout": 6
       }
     ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "./scripts/run_guardian.sh --event stop",
+        "timeout": 8
+      }
+    ]
+  },
+  "decision-guardian-tool-guard": {
+    "enabled": false,
     "PreToolUse": [
       {
         "matcher": "run_command|write_file|edit_file",
@@ -25,13 +35,6 @@
             "timeout": 6
           }
         ]
-      }
-    ],
-    "Stop": [
-      {
-        "type": "command",
-        "command": "./scripts/run_guardian.sh --event stop",
-        "timeout": 8
       }
     ]
   }

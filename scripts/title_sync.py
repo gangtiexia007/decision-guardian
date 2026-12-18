@@ -54,6 +54,9 @@ KEEP_TERMS = sorted(
 )
 
 
+_LOCAL_LS_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def call_ls(method: str, payload: dict[str, Any], timeout: float = 5.0) -> dict[str, Any]:
     addr = os.environ.get("ANTIGRAVITY_LS_ADDRESS", "").strip()
     csrf = os.environ.get("ANTIGRAVITY_CSRF_TOKEN", "").strip()
@@ -69,7 +72,7 @@ def call_ls(method: str, payload: dict[str, Any], timeout: float = 5.0) -> dict[
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with _LOCAL_LS_OPENER.open(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 

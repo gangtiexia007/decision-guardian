@@ -20,7 +20,7 @@ echo "Installing decision-guardian -> ${TARGET_DIR}"
 mkdir -p "${TARGET_DIR}"
 
 # Copy distributable files while preserving existing .env and logs/ on upgrades
-for item in plugin.json hooks.json config.json .env.example .gitignore README.md install.sh rules scripts skills; do
+for item in plugin.json hooks.json config.json .env.example .gitignore README.md README.zh-TW.md README.en.md install.sh rules scripts skills; do
   if [ -e "${SRC_DIR}/${item}" ]; then
     rm -rf "${TARGET_DIR:?}/${item}"
     cp -R "${SRC_DIR}/${item}" "${TARGET_DIR}/${item}"

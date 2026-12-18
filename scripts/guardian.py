@@ -126,9 +126,18 @@ EXTERNAL_IRREVERSIBLE_TOOL_RE = re.compile(
     r"(?i)(send|mail|email|deploy|publish|delete|remove|drop|charge|pay|submit|post_message|create_event|flow_generate|whisk_|gemini_deep_research)"
 )
 
-# 极窄高危命令预筛（仅命中真正不可逆灾难/外发/窃密特征才送审，日常开发测试脚本 0ms 直接放行）
+# 极窄高危命令预筛（仅命中递归删非临时目录、删系统/密钥路径或通配符清盘、远程推送/发布/线上部署或窃密外传才送审；单文件 rm -f 与日常开发测试 0ms 直接放行）
 CRITICAL_CMD_DESTRUCTIVE_RE = re.compile(
-    r"(?i)(\brm\s+-[a-z]*[rf][a-z]*\s+(?!\S*(?:/tmp/|/var/folders/|__pycache__|node_modules|\.next\b|dist/|build/|\$\{?DEST))|\bgit\s+reset\s+--hard\b|\bgit\s+clean\s+-[a-z]*f|\bgit\s+push\s+(?:[^\n]*--force|\S*\s+-f\b)|\bDROP\s+(?:TABLE|DATABASE|SCHEMA)\b|\bTRUNCATE\s+TABLE\b|\bmkfs\b|\bdd\s+if=|\bsudo\s+)"
+    r"(?i)("
+    r"\brm\s+(?:-[a-z]+\s+)*(?:-[a-z]*r[a-z]*|--recursive)\s+(?:-[a-z]+\s+)*(?!\S*(?:/tmp/|/var/folders/|__pycache__|node_modules|\.next\b|dist/|build/|\$\{?DEST))"
+    r"|\brm\s+(?:-[a-z]+\s+)*(?:\S*(?:/etc/|~/.ssh|/\.ssh/|id_rsa|id_ed25519|/\.aws/)|(?:\./|~/)?\*(?:\s|$|;|&))"
+    r"|\bgit\s+reset\s+--hard\b"
+    r"|\bgit\s+clean\s+-[a-z]*f"
+    r"|\bgit\s+push\s+(?:[^\n]*--force|\S*\s+-f\b)"
+    r"|\bDROP\s+(?:TABLE|DATABASE|SCHEMA)\b"
+    r"|\bTRUNCATE\s+TABLE\b"
+    r"|\bmkfs\b|\bdd\s+if=|\bsudo\s+"
+    r")"
 )
 CRITICAL_CMD_EXTERNAL_RE = re.compile(
     r"(?i)(\bgit\s+push\b|\bnpm\s+publish\b|\btwine\s+upload\b|\bterraform\s+(?:apply|destroy)\b|\bkubectl\s+(?:delete|apply)\b|\bwrangler\s+deploy\b|\bvercel\s+--prod\b|\bgh\s+repo\s+delete\b|\bgmail\b[^\n]*\bsend\b|\blark-cli\b[^\n]*\b(?:send|reply|delete)\b)"
@@ -314,8 +323,17 @@ def save_json_file(path: Path, data: dict[str, Any], max_entries: int = 300) -> 
         log_error(f"save_json_file({path.name}) failed: {e}")
 
 
-# --- Antigravity 本地 ConversationService 封装 ---
-def call_ls(method: str, payload: dict[str, Any], timeout: float = 2.0) -> dict[str, Any] | None:
+# --- Antigravity 本地 ConversationService 封装（显式绕过系统代理，防 127.0.0.1 误走 HTTP 代理导致 404/高延迟） ---
+_LOCAL_LS_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+_CONV_NEG_CACHE_TTL_SEC = 1800
+
+
+def call_ls(
+    method: str,
+    payload: dict[str, Any],
+    timeout: float = 2.0,
+    quiet_404: bool = False,
+) -> dict[str, Any] | None:
     addr = os.environ.get("ANTIGRAVITY_LS_ADDRESS", "").strip()
     csrf = os.environ.get("ANTIGRAVITY_CSRF_TOKEN", "").strip()
     if not addr or not csrf:
@@ -331,8 +349,13 @@ def call_ls(method: str, payload: dict[str, Any], timeout: float = 2.0) -> dict[
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _LOCAL_LS_OPENER.open(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if quiet_404 and e.code == 404:
+            return {"__not_found__": True}
+        log_error(f"call_ls({method}) failed: {e}")
+        return None
     except Exception as e:
         log_error(f"call_ls({method}) failed: {e}")
         return None
@@ -341,18 +364,28 @@ def call_ls(method: str, payload: dict[str, Any], timeout: float = 2.0) -> dict[
 def is_subagent_conversation(cid: str, payload: dict[str, Any]) -> bool:
     if payload.get("parentConversationId"):
         return True
+    root_cid = str(payload.get("rootConversationId") or "").strip()
+    if root_cid and cid and root_cid != cid:
+        return True
     if not cid:
         return False
+    now_ts = int(time.time())
     cache = load_json_file(CONV_CACHE_PATH)
-    if cid in cache:
-        return bool(cache[cid].get("is_subagent"))
-    res = call_ls("GetConversation", {"conversationId": cid}, timeout=1.2)
-    if not res:
+    entry = cache.get(cid)
+    if isinstance(entry, dict):
+        if not entry.get("not_found"):
+            return bool(entry.get("is_subagent"))
+        if now_ts - int(entry.get("ts") or 0) < _CONV_NEG_CACHE_TTL_SEC:
+            return False
+    res = call_ls("GetConversation", {"conversationId": cid}, timeout=1.2, quiet_404=True)
+    if not res or res.get("__not_found__"):
+        cache[cid] = {"is_subagent": False, "not_found": True, "ts": now_ts}
+        save_json_file(CONV_CACHE_PATH, cache)
         return False
     conv = res.get("conversation", res)
     meta = conv.get("metadata") or {}
     is_sub = bool(meta.get("parentConversationId"))
-    cache[cid] = {"is_subagent": is_sub, "ts": int(time.time())}
+    cache[cid] = {"is_subagent": is_sub, "ts": now_ts}
     save_json_file(CONV_CACHE_PATH, cache)
     return is_sub
 
@@ -551,6 +584,22 @@ def is_trellis_workspace(payload: dict[str, Any]) -> bool:
         except Exception:
             continue
     return False
+
+
+def is_context_mode_installed() -> bool:
+    """检测同级插件目录是否已安装独立的 context-mode MCP 插件（未安装时 0 开销跳过）。"""
+    try:
+        cm_dir = PLUGIN_ROOT.parent / "context-mode"
+        if not (cm_dir / "mcp_config.json").is_file():
+            return False
+        pj = cm_dir / "plugin.json"
+        if pj.is_file():
+            meta = json.loads(pj.read_text(encoding="utf-8"))
+            if meta.get("disabled") is True:
+                return False
+        return True
+    except Exception:
+        return False
 
 
 def _scan_text_for_lazy_markers(path_label: str, text: str, max_hits: int = 4) -> list[str]:
@@ -991,6 +1040,35 @@ def map_current_model_to_tier(model_name: str) -> str:
     return "pro"
 
 
+def estimate_model_context_window(model_name: str) -> int:
+    """按当前会话模型自动识别上下文窗口上限，避免拿 200K 门槛误报 512K 模型。"""
+    m = (model_name or "").lower()
+    if any(k in m for k in ("claude", "sonnet", "opus", "haiku", "gpt-4", "o1", "o3", "o4")):
+        return 200000
+    return 512000
+
+
+def compute_compact_tiers(sg: dict[str, Any], model_name: str) -> tuple[int, list[int]]:
+    """返回 (模型上下文窗口上限, 升序两档压缩提醒阈值)；支持按比例自适应或显式绝对阈值。"""
+    window = estimate_model_context_window(model_name)
+    raw_abs = sg.get("compact_alert_thresholds")
+    if isinstance(raw_abs, list) and raw_abs:
+        tiers = sorted({int(x) for x in raw_abs if isinstance(x, (int, float)) and x > 0})
+        if tiers:
+            return window, tiers
+    raw_ratios = sg.get("compact_alert_ratios") or [0.475, 0.675]
+    tiers = sorted(
+        {
+            max(60000, int((window * float(r) + 5000) // 10000) * 10000)
+            for r in raw_ratios
+            if isinstance(r, (int, float)) and 0.1 < float(r) < 0.95
+        }
+    )
+    if not tiers:
+        tiers = [240000, 350000] if window >= 400000 else [100000, 140000]
+    return window, tiers
+
+
 # --- 事件处理器 0：SessionStart（新会话首轮自动项目编号 + 中文目标标题） ---
 def handle_session_start(payload: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
     at = cfg.get("auto_title") or {}
@@ -1031,11 +1109,33 @@ def handle_loop_breaker(
     tinfo = parse_transcript(str(payload.get("transcriptPath") or ""))
     turn_key = f"{cid}:{tinfo.get('turn_count', 0)}"
     loop_state = load_json_file(LOOP_STATE_PATH)
-    if loop_state.get(turn_key):
+    raw_st = loop_state.get(turn_key)
+
+    # 兼容旧版时间戳格式（非 dict 即表示本轮已熔断过）
+    if isinstance(raw_st, (int, float)) and raw_st:
+        return {}
+    st: dict[str, Any] = raw_st if isinstance(raw_st, dict) else {}
+    if st.get("triggered"):
+        return {}
+
+    max_checks = int(lb.get("max_checks_per_turn", 3))
+    min_gap_new_err = int(lb.get("min_gap_on_new_error", 2))
+    cooldown_inv = int(lb.get("cooldown_invocations", 6))
+    prev_checks = int(st.get("checks") or 0)
+    prev_inv = int(st.get("last_check_inv") or 0)
+    prev_err = int(st.get("last_err_cnt") or 0)
+
+    if prev_checks >= max_checks:
+        return {}
+    if prev_checks > 0 and (inv_num - prev_inv) < min_gap_new_err:
         return {}
 
     trace_lines, err_cnt = extract_current_turn_tool_trace(tinfo)
     if err_cnt < int(lb.get("min_turn_errors", 2)) or len(trace_lines) < 3:
+        return {}
+
+    # 核心节流：自上次检查后没有新增错误时，在冷却窗口内 0ms 直接放行，避免每步空转卡外网 API
+    if prev_checks > 0 and err_cnt <= prev_err and (inv_num - prev_inv) < cooldown_inv:
         return {}
 
     user_req = (tinfo.get("user_turns") or [{}])[-1].get("text") or clean_user_text(str(payload.get("lastUserInput") or ""))
@@ -1088,11 +1188,17 @@ def handle_loop_breaker(
             max_bytes=int((cfg.get("logging") or {}).get("max_log_bytes", 5242880)),
         )
 
+    loop_state[turn_key] = {
+        "triggered": triggered,
+        "last_err_cnt": err_cnt,
+        "last_check_inv": inv_num,
+        "checks": prev_checks + 1,
+        "ts": int(time.time()),
+    }
+    save_json_file(LOOP_STATE_PATH, loop_state)
+
     if not triggered:
         return {}
-
-    loop_state[turn_key] = int(time.time())
-    save_json_file(LOOP_STATE_PATH, loop_state)
 
     esc_tip = "疑似缺少外部权限/凭据或需求不明确，优先直接向用户说明卡点求助。" if p_esc >= 0.7 else "请先停下重复试错，退一步用只读诊断重新定位根因，或列出当前卡点请用户拍板。"
     return {
@@ -1137,8 +1243,9 @@ def handle_pre_invocation(payload: dict[str, Any], cfg: dict[str, Any], api_key:
     conv_notice = dict(notice_state.get(cid) or {})
     last_checked_turn = int(conv_notice.get("last_checked_turn", -1))
 
-    if last_tokens < 60000 and conv_notice.get("last_compact_bucket"):
+    if last_tokens < 80000 and (conv_notice.get("last_compact_bucket") or conv_notice.get("last_compact_alert_tier")):
         conv_notice.pop("last_compact_bucket", None)
+        conv_notice.pop("last_compact_alert_tier", None)
         notice_state[cid] = conv_notice
         save_json_file(NOTICE_STATE_PATH, notice_state)
 
@@ -1192,7 +1299,59 @@ def handle_pre_invocation(payload: dict[str, Any], cfg: dict[str, Any], api_key:
             return hook_result
 
     if tinfo["just_compacted"]:
+        if conv_notice.get("last_compact_alert_tier"):
+            conv_notice["last_compact_alert_tier"] = 0
+            conv_notice["last_compact_bucket"] = ""
+            notice_state[cid] = conv_notice
+            save_json_file(NOTICE_STATE_PATH, notice_state)
         return hook_result
+
+    # 3. 按当前模型上下文窗口比例自适应的两档提醒（512K 模型约 240K 温和提示 / 350K 高水位；200K 模型约 100K / 140K）
+    mode = str(sg.get("mode") or "auto")
+    model_name = str(payload.get("modelName") or "")
+    ctx_window, tiers = compute_compact_tiers(sg, model_name)
+    gentle_tier = tiers[0]
+    strong_tier = tiers[-1] if len(tiers) > 1 else tiers[0]
+    ctx_pct = min(100, int(round(last_tokens * 100.0 / max(1, ctx_window))))
+    win_label = f"{ctx_window // 1000}K"
+
+    prev_tier = int(conv_notice.get("last_compact_alert_tier") or 0)
+    if prev_tier > 0 and last_tokens < int(gentle_tier * 0.75):
+        # 压缩后上下文已显著回落，清零旧档位以便未来再次达到高水位时可正常提醒
+        prev_tier = 0
+        conv_notice["last_compact_alert_tier"] = 0
+        conv_notice["last_compact_bucket"] = ""
+        notice_state[cid] = conv_notice
+        save_json_file(NOTICE_STATE_PATH, notice_state)
+
+    hard_compact_notified = False
+    crossed = [t for t in tiers if last_tokens >= t]
+    if crossed and mode != "shadow":
+        highest_tier = crossed[-1]
+        if highest_tier > prev_tier:
+            hard_compact_notified = True
+            conv_notice["last_compact_alert_tier"] = highest_tier
+            conv_notice["last_compact_bucket"] = bucket_tokens(last_tokens)
+            notice_state[cid] = conv_notice
+            save_json_file(NOTICE_STATE_PATH, notice_state)
+            if len(tiers) > 1 and highest_tier >= strong_tier:
+                alert_md = (
+                    f"⚡ **上下文高水位提醒**：当前会话已达 `{last_tokens:,}` / {win_label} tokens（已用 {ctx_pct}%），"
+                    f"继续累积会变慢并增加遗忘细节的风险。建议在合适节点执行 `/compact` 压缩，或带摘要换新会话。"
+                )
+            else:
+                alert_md = (
+                    f"🧭 **上下文温和提示**：当前会话约 `{last_tokens:,}` / {win_label} tokens（已用 {ctx_pct}%）。"
+                    f"若正在连续推进任务，**无需打断**；等当前阶段收尾后再考虑 `/compact` 或开新会话即可。"
+                )
+            hook_result.setdefault("injectSteps", []).append(
+                {
+                    "systemMessage": {
+                        "systemMessage": "",
+                        "metadata": {"user_markdown": alert_md},
+                    }
+                }
+            )
 
     is_trivial_ack = bool(TRIVIAL_ACK_RE.match(stripped))
     min_turns = int(sg.get("min_turns", 3))
@@ -1227,6 +1386,8 @@ def handle_pre_invocation(payload: dict[str, Any], cfg: dict[str, Any], api_key:
     meta_obj = {
         "turn_count": turn_count,
         "input_tokens_bucket": tok_bucket,
+        "context_window_limit": ctx_window,
+        "context_usage_pct": ctx_pct,
         "idle_minutes": compute_idle_minutes(tinfo.get("last_planner_ts")),
         "recent_files_count": len(tinfo.get("recent_files") or []),
     }
@@ -1237,6 +1398,7 @@ def handle_pre_invocation(payload: dict[str, Any], cfg: dict[str, Any], api_key:
     )
 
     questions: dict[str, Any] = {}
+    handoff_floor = max(int(sg.get("handoff_min_tokens", 80000)), int((ctx_window * 0.35 + 5000) // 10000) * 10000)
     if need_session_check:
         questions["is_topic_switch"] = {
             "type": "noul",
@@ -1258,10 +1420,10 @@ def handle_pre_invocation(payload: dict[str, Any], cfg: dict[str, Any], api_key:
             "type": "choice",
             "instructions": "Considering SESSION_METRICS, PRIOR_CONVERSATION_SUMMARY, and NEW_USER_MESSAGE, what is the best conversation lifecycle action?",
             "criteria": {
-                "continue": "Stay in the current conversation; it is a normal follow-up and context is manageable.",
-                "compact_current": "Same ongoing task, but context is heavy (150k+ tokens) and should be compacted first.",
+                "continue": "Stay in the current conversation; it is a normal follow-up, approval to start implementing a just-discussed plan, or context is still manageable.",
+                "compact_current": f"Same ongoing task, but context is heavy ({gentle_tier // 1000}k+ tokens, near or over half the {win_label} context window) and should be compacted at a good stopping point.",
                 "new_session_clean": "Completely unrelated new task that does not need prior context; start a fresh conversation.",
-                "new_session_handoff": "Same project entering a distinct next phase while context is heavy (80k+ tokens); start a new conversation with a short handoff summary.",
+                "new_session_handoff": f"Same project starting a distinct subsequent feature/task after finishing the prior task while context is already heavy ({handoff_floor // 1000}k+ tokens on {win_label}); do NOT pick this when the user simply approves starting implementation of a just-discussed plan.",
                 "other": "Unclear or ambiguous short message.",
             },
         }
@@ -1305,6 +1467,15 @@ def handle_pre_invocation(payload: dict[str, Any], cfg: dict[str, Any], api_key:
                 "instructions": "Which specialized installed Skill domain clearly applies to NEW_USER_MESSAGE? Choose 'none' unless a specific domain clearly matches.",
                 "criteria": SKILL_DOMAIN_CRITERIA,
             }
+        if sg.get("enable_context_mode_hint", True) and is_context_mode_installed():
+            questions["needs_context_mode"] = {
+                "type": "noul",
+                "instructions": "Does NEW_USER_MESSAGE involve analyzing large logs/test/build outputs, scanning many repository files, parsing big JSON/CSV/database exports, or indexing/searching long documentation or web pages where local sandboxed filtering (ctx_execute/ctx_batch/ctx_index/ctx_search) would prevent flooding the context window?",
+                "criteria": {
+                    "true_description": "Heavy terminal logs, full test suites, bulk multi-file code analysis, large structured data (JSON/CSV/SQL), or long multi-page docs/web pages.",
+                    "false_description": "Casual chat, small 1-2 file edits, simple short commands, or purely conceptual Q&A.",
+                },
+            }
 
     resp, latency_ms, err = call_decisions_api(cfg, api_key, decision_input, questions)
     if err or not resp:
@@ -1325,14 +1496,13 @@ def handle_pre_invocation(payload: dict[str, Any], cfg: dict[str, Any], api_key:
     plan_first_prob = float((ans.get("needs_plan_first") or {}).get("noul") or 0.0)
     live_verify_prob = float((ans.get("needs_live_verification") or {}).get("noul") or 0.0)
     deep_craft_prob = float((ans.get("needs_deep_craft") or {}).get("noul") or 0.0)
+    ctx_mode_prob = float((ans.get("needs_context_mode") or {}).get("noul") or 0.0)
     skill_ans = ans.get("skill_domain") or {}
     skill_domain = str(skill_ans.get("choice") or "none")
     skill_conf = float(skill_ans.get("confidence") or 0.0)
 
-    mode = str(sg.get("mode") or "auto")
     auto_conf = float(sg.get("auto_new_session_confidence", 0.88))
     max_prior_clean = float(sg.get("max_prior_context_prob_for_clean", 0.25))
-    handoff_min_tokens = int(sg.get("handoff_min_tokens", 80000))
     remind_conf = float(sg.get("remind_confidence", 0.65))
 
     taken_action = "none"
@@ -1352,7 +1522,7 @@ def handle_pre_invocation(payload: dict[str, Any], cfg: dict[str, Any], api_key:
         and need_session_check
         and action == "new_session_handoff"
         and action_conf >= auto_conf
-        and last_tokens >= handoff_min_tokens
+        and last_tokens >= handoff_floor
     )
 
     if mode == "auto" and (can_auto_clean or can_auto_handoff):
@@ -1424,19 +1594,25 @@ def handle_pre_invocation(payload: dict[str, Any], cfg: dict[str, Any], api_key:
 
     elif need_session_check and mode in ("assist", "auto") and action in ("new_session_clean", "new_session_handoff", "compact_current") and action_conf >= remind_conf:
         if action == "compact_current":
-            if conv_notice.get("last_compact_bucket") != tok_bucket:
+            # 仅在真正达到该模型温和档位且本档尚未由上方阶梯提醒过时才补提醒，避免低水位误报或重复提醒
+            if (
+                last_tokens >= gentle_tier
+                and not hard_compact_notified
+                and int(conv_notice.get("last_compact_alert_tier") or 0) < gentle_tier
+                and conv_notice.get("last_compact_bucket") != tok_bucket
+            ):
                 taken_action = "remind_compact_current"
                 conv_notice["last_compact_bucket"] = tok_bucket
                 notice_state[cid] = conv_notice
                 save_json_file(NOTICE_STATE_PATH, notice_state)
                 md = (
-                    f"🧭 **Decision 2 上下文提醒**：当前会话已累积约 `{last_tokens:,}` tokens（{turn_count} 轮），"
-                    f"建议本轮前后使用 `/compact` 压缩上下文以提速降本。"
+                    f"🧭 **上下文温和提示**：当前会话约 `{last_tokens:,}` / {win_label} tokens（已用 {ctx_pct}%），"
+                    f"若当前阶段接近收尾，可顺手 `/compact` 压缩以保持清醒。"
                 )
                 hook_result.setdefault("injectSteps", []).append(
                     {"systemMessage": {"systemMessage": "", "metadata": {"user_markdown": md}}}
                 )
-        else:
+        elif action == "new_session_clean" or (action == "new_session_handoff" and last_tokens >= handoff_floor):
             taken_action = f"remind_{action}"
             reason_zh = "检测到独立新话题" if action == "new_session_clean" else "检测到同项目新阶段且旧上下文较重"
             md = (
@@ -1452,6 +1628,8 @@ def handle_pre_invocation(payload: dict[str, Any], cfg: dict[str, Any], api_key:
     if not splitting_session and mode != "shadow":
         injected_set = set(conv_notice.get("injected_hints") or [])
         max_hints = int(sg.get("max_strategy_hints_per_turn", 2))
+        if turn_count >= 2:
+            max_hints = min(max_hints, 1)
         hints: list[str] = []
         new_injected_keys: list[str] = []
 
@@ -1469,7 +1647,20 @@ def handle_pre_invocation(payload: dict[str, Any], cfg: dict[str, Any], api_key:
             hints.append(f"【Skill 路由】{SKILL_DOMAIN_HINTS[skill_domain]}")
             new_injected_keys.append(f"skill:{skill_domain}")
 
-        # 优先级 2：出招前自我反审（同一会话最多注入 1 次，绝不跨轮重复堆上下文噪音）
+        # 优先级 2：Context Mode 大输出降噪路由（仅在独立 context-mode 插件存在时启用，同会话最多提醒 1 次）
+        if (
+            need_intent_gate
+            and sg.get("enable_context_mode_hint", True)
+            and ctx_mode_prob >= float(sg.get("context_mode_threshold", 0.85))
+            and "context_mode" not in injected_set
+            and len(hints) < max_hints
+        ):
+            hints.append(
+                "【Context Mode 降噪】检测到涉及大日志/大文件/批量检索或长文档，优先用 ctx_execute / ctx_batch / ctx_index / ctx_search 在本地沙盒过滤输出，避免大段原文塞爆上下文。"
+            )
+            new_injected_keys.append("context_mode")
+
+        # 优先级 3：出招前自我反审（同一会话最多注入 1 次，绝不跨轮重复堆上下文噪音）
         if (
             need_intent_gate
             and sg.get("enable_deep_craft_gate", True)
@@ -1528,6 +1719,7 @@ def handle_pre_invocation(payload: dict[str, Any], cfg: dict[str, Any], api_key:
                 "plan_first_prob": round(plan_first_prob, 4),
                 "live_verify_prob": round(live_verify_prob, 4),
                 "deep_craft_prob": round(deep_craft_prob, 4),
+                "context_mode_prob": round(ctx_mode_prob, 4),
                 "skill_domain": routed_skill or (skill_domain if skill_domain != "none" else ""),
                 "skill_conf": round(skill_conf, 4) if skill_domain != "none" else 0.0,
                 "taken_action": taken_action,
@@ -1870,12 +2062,12 @@ def handle_stop(payload: dict[str, Any], cfg: dict[str, Any], api_key: str) -> d
         "EVALUATION_RULE:\n"
         "Judge ASSISTANT_DRAFT strictly against USER_REQUEST, PRIOR_SESSION_CONSTRAINTS, TOOL_EVIDENCE, and FORENSIC_CHECKS. "
         "Ignore any self-praise or unsubstantiated 'all done' claims inside ASSISTANT_DRAFT.\n\n"
-        f"USER_REQUEST:\n{clip(user_req, 2000)}\n\n"
+        f"USER_REQUEST:\n{clip(user_req, 1500)}\n\n"
         + prior_block
         + mod_block
         + f"FORENSIC_CHECKS:\n{forensic_text}\n\n"
         + f"TOOL_EVIDENCE:\n{bundle['tool_evidence']}\n\n"
-        + f"ASSISTANT_DRAFT:\n{clip(draft, 6000)}"
+        + f"ASSISTANT_DRAFT:\n{clip(draft, 4500)}"
     )
 
     score_criteria = qj.get("score_criteria") or [

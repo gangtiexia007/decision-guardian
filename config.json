@@ -20,6 +20,8 @@
     "min_turns": 3,
     "min_input_tokens": 30000,
     "handoff_min_tokens": 80000,
+    "compact_alert_ratios": [0.475, 0.675],
+    "comment_compact_alert": "按当前模型上下文窗口自动换算两档提醒：512K 窗口约为 240K 温和提示 / 350K 高水位提醒；200K 窗口约为 100K / 140K",
     "auto_new_session_confidence": 0.88,
     "max_prior_context_prob_for_clean": 0.25,
     "remind_confidence": 0.65,
@@ -27,13 +29,15 @@
     "enable_delegate_hint": true,
     "delegate_lite_threshold": 0.82,
     "enable_intent_gates": true,
-    "intent_gate_min_chars": 18,
+    "intent_gate_min_chars": 28,
     "plan_first_threshold": 0.86,
     "live_verify_threshold": 0.86,
     "enable_deep_craft_gate": true,
     "deep_craft_threshold": 0.84,
     "enable_skill_router": true,
     "skill_router_threshold": 0.85,
+    "enable_context_mode_hint": true,
+    "context_mode_threshold": 0.85,
     "max_strategy_hints_per_turn": 2,
     "skip_prefixes": ["/", "@stay", "@继续"]
   },
@@ -41,7 +45,10 @@
     "enabled": true,
     "min_invocation_num": 3,
     "min_turn_errors": 2,
-    "stuck_threshold": 0.82
+    "stuck_threshold": 0.82,
+    "min_gap_on_new_error": 2,
+    "cooldown_invocations": 6,
+    "max_checks_per_turn": 3
   },
   "quality_judge": {
     "enabled": true,
@@ -214,9 +221,9 @@
     }
   },
   "tool_guard": {
-    "enabled": true,
+    "enabled": false,
     "mode": "enforce",
-    "comment_mode": "可选值: shadow(仅记录不弹窗) | enforce(仅对极窄灾备/外发/窃密硬红线触发 force_ask，日常开发测试 0ms 直接放行)",
+    "comment_mode": "默认关闭（全部交由 Antigravity 原生审批，0 额外延迟/零弹窗）；如需开启极窄灾备拦截，将此处 enabled 与 hooks.json 中 decision-guardian-tool-guard.enabled 改为 true",
     "critical_only": true,
     "danger_threshold": 0.9,
     "max_authorized_prob": 0.35,
