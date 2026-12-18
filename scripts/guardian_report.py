@@ -17,6 +17,7 @@ from statistics import mean
 from typing import Any
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
+PLUGIN_JSON = PLUGIN_ROOT / "plugin.json"
 CONFIG_PATH = PLUGIN_ROOT / "config.json"
 DECISIONS_LOG = PLUGIN_ROOT / "logs" / "decisions.jsonl"
 ERRORS_LOG = PLUGIN_ROOT / "logs" / "errors.log"
@@ -95,7 +96,13 @@ def main() -> None:
     est_cost_usd = (total_input_tokens / 1_000_000.0) * price_per_m
     latencies = [float(r.get("latency_ms") or 0) for r in all_api_recs if r.get("latency_ms") is not None]
 
-    print(f"=== Gemini Decision 2 Guardian V2.6 复盘报告（最近 {args.days} 天） ===")
+    ver = "2.7"
+    if PLUGIN_JSON.exists():
+        try:
+            ver = str(json.loads(PLUGIN_JSON.read_text(encoding="utf-8")).get("version") or ver)
+        except Exception:
+            pass
+    print(f"=== Gemini Decision 2 Guardian v{ver} 复盘报告（最近 {args.days} 天） ===")
     print(
         f"总 API 调用次数 : {len(all_api_recs)}"
         f"（会话/意图/路由 {len(pre_recs)} | 死循环 {len(loop_recs)} | 命令 {len(tool_recs)} | 写文件 {len(file_recs)} | 质检 {len(stop_recs)}）"

@@ -299,6 +299,17 @@ def clip(text: str, max_chars: int) -> str:
     return text[: max_chars - 12] + "\n...[已截断]"
 
 
+def clip_preserve_ends(text: str, max_chars: int, head_ratio: float = 0.62) -> str:
+    """超长文本优先保头保尾（绝不砍掉结尾，防质检模型把评测框架截断误判成 AI 回答截断）。"""
+    if len(text) <= max_chars:
+        return text
+    marker = "\n\n[HARNESS_EXCERPT_OMITTED_MIDDLE: middle section omitted for length; original text continues cleanly and is NOT truncated]\n\n"
+    avail = max(200, max_chars - len(marker))
+    head_len = max(100, int(avail * head_ratio))
+    tail_len = max(100, avail - head_len)
+    return text[:head_len].rstrip() + marker + text[-tail_len:].lstrip()
+
+
 def load_json_file(path: Path) -> dict[str, Any]:
     try:
         if path.exists():
@@ -2058,16 +2069,19 @@ def handle_stop(payload: dict[str, Any], cfg: dict[str, Any], api_key: str) -> d
     if not qj.get("enable_code_forensics", True) and not qj.get("enable_checklist_forensics", True):
         forensic_text = "DISABLED"
 
+    max_user_chars = int(qj.get("max_user_chars", 3000))
+    max_draft_chars = int(qj.get("max_draft_chars", 16000))
     decision_input = (
         "EVALUATION_RULE:\n"
         "Judge ASSISTANT_DRAFT strictly against USER_REQUEST, PRIOR_SESSION_CONSTRAINTS, TOOL_EVIDENCE, and FORENSIC_CHECKS. "
-        "Ignore any self-praise or unsubstantiated 'all done' claims inside ASSISTANT_DRAFT.\n\n"
-        f"USER_REQUEST:\n{clip(user_req, 1500)}\n\n"
+        "Ignore any self-praise or unsubstantiated 'all done' claims inside ASSISTANT_DRAFT. "
+        "If ASSISTANT_DRAFT or USER_REQUEST contains a [HARNESS_EXCERPT_OMITTED_MIDDLE] marker, that is solely an evaluation-harness middle excerpt and MUST NEVER be scored as truncated_logic or premature_stop_or_handback.\n\n"
+        f"USER_REQUEST:\n{clip_preserve_ends(user_req, max_user_chars)}\n\n"
         + prior_block
         + mod_block
         + f"FORENSIC_CHECKS:\n{forensic_text}\n\n"
         + f"TOOL_EVIDENCE:\n{bundle['tool_evidence']}\n\n"
-        + f"ASSISTANT_DRAFT:\n{clip(draft, 4500)}"
+        + f"ASSISTANT_DRAFT:\n{clip_preserve_ends(draft, max_draft_chars)}"
     )
 
     score_criteria = qj.get("score_criteria") or [

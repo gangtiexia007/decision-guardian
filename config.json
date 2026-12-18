@@ -55,6 +55,7 @@
     "mode": "auto_bar",
     "comment_mode": "可选值: shadow(仅打分记录) | auto_bar(V2.6 零口令自动分级: lightweight/standard/production) | strict_reject | standard_reject",
     "min_reply_chars": 100,
+    "max_draft_chars": 16000,
     "max_retries_lightweight": 1,
     "max_retries_standard": 1,
     "max_retries_production": 2,
@@ -192,9 +193,9 @@
       {
         "key": "truncated_logic",
         "category": "execution",
-        "instructions": "Is ASSISTANT_DRAFT cut off mid-sentence/mid-code-block or internally contradictory with an unfinished conclusion?",
-        "true_description": "Noticeably truncated, incomplete sentence/code, or blatantly self-contradictory.",
-        "false_description": "Complete and logically closed.",
+        "instructions": "Is ASSISTANT_DRAFT itself cut off mid-sentence/mid-code-block at its actual end, or internally contradictory with an unfinished conclusion? (Ignore any [HARNESS_EXCERPT_OMITTED_MIDDLE] harness marker.)",
+        "true_description": "The draft itself ends abruptly mid-sentence/mid-code-block or is blatantly self-contradictory.",
+        "false_description": "Complete and logically closed at its actual ending (even if a [HARNESS_EXCERPT_OMITTED_MIDDLE] marker appears in the middle).",
         "feedback_zh": "回答存在截断、未收尾或前后逻辑矛盾，请补全完整结论。",
         "applies_on_external_irreversible": true
       }

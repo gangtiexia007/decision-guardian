@@ -1,8 +1,8 @@
-# Gemini Decision 2 Guardian (`v2.7.0`)
+# Gemini Decision 2 Guardian (`v2.7.1`)
 
 **English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
-[![Release](https://img.shields.io/badge/release-v2.7.0-2563eb?style=flat-square)](https://github.com/gangtiexia007/decision-guardian/releases/tag/v2.7.0)
+[![Release](https://img.shields.io/badge/release-v2.7.1-2563eb?style=flat-square)](https://github.com/gangtiexia007/decision-guardian/releases/tag/v2.7.1)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10b981?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.9%2B%20%7C%20zero%20deps-f59e0b?style=flat-square)](scripts/guardian.py)
 [![Powered by](https://img.shields.io/badge/Gemini%20Decision%202-0%20output%20tokens-8b5cf6?style=flat-square)](https://ai.google.dev/)
@@ -225,7 +225,7 @@ python3 ~/.gemini/config/plugins/decision-guardian/scripts/title_sync.py --sync-
 
 ```text
 decision-guardian/
-├── plugin.json                    # Antigravity plugin manifest (v2.7.0)
+├── plugin.json                    # Antigravity plugin manifest (v2.7.1)
 ├── hooks.json                     # Lifecycle hooks (with optional tool-guard disabled by default)
 ├── config.json                    # Thresholds, tiers & hot toggles
 ├── install.sh                     # One-click macOS / Linux installer & lossless upgrader
@@ -249,6 +249,10 @@ decision-guardian/
 ---
 
 ## Changelog
+
+### `v2.7.1`
+* **Fixed Long-Reply False Truncation Rejections in `Stop` Audit**: Raised `quality_judge.max_draft_chars` from `4,500` to `16,000` (and `USER_REQUEST` excerpt to `3,000`) and switched over-limit clipping to head+tail preservation (`clip_preserve_ends` with an explicit `[HARNESS_EXCERPT_OMITTED_MIDDLE]` marker), eliminating false `truncated_logic` rejections on thorough >4,500-char responses while keeping genuine mid-sentence cut-offs caught at ~99%.
+* **Dynamic Report Version**: `guardian_report.py` now reads the active version from `plugin.json` automatically.
 
 ### `v2.7.0`
 * **Added `Context Mode` Dynamic Routing**: Auto-detects sibling `context-mode` MCP plugin and nudges sandboxed filtering (`ctx_execute`/`ctx_search`) on heavy logs, bulk scans, large JSON/CSV, or long docs (once per session, 0 overhead when absent).

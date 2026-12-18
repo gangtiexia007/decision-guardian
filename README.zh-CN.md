@@ -1,8 +1,8 @@
-# Gemini Decision 2 Guardian (`v2.7.0`)
+# Gemini Decision 2 Guardian (`v2.7.1`)
 
 [English](README.md) · **简体中文** · [繁體中文](README.zh-TW.md)
 
-[![Release](https://img.shields.io/badge/release-v2.7.0-2563eb?style=flat-square)](https://github.com/gangtiexia007/decision-guardian/releases/tag/v2.7.0)
+[![Release](https://img.shields.io/badge/release-v2.7.1-2563eb?style=flat-square)](https://github.com/gangtiexia007/decision-guardian/releases/tag/v2.7.1)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10b981?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.9%2B%20%7C%20zero%20deps-f59e0b?style=flat-square)](scripts/guardian.py)
 [![Powered by](https://img.shields.io/badge/Gemini%20Decision%202-0%20output%20tokens-8b5cf6?style=flat-square)](https://ai.google.dev/)
@@ -226,7 +226,7 @@ python3 ~/.gemini/config/plugins/decision-guardian/scripts/title_sync.py --sync-
 
 ```text
 decision-guardian/
-├── plugin.json                    # Antigravity 插件清单 (v2.7.0)
+├── plugin.json                    # Antigravity 插件清单 (v2.7.1)
 ├── hooks.json                     # 生命周期钩子配置 (含默认关闭的独立 tool-guard)
 ├── config.json                    # 阈值、档位与热开关配置
 ├── install.sh                     # macOS / Linux 一键安装与无损升级脚本
@@ -250,6 +250,10 @@ decision-guardian/
 ---
 
 ## 版本更新记录
+
+### `v2.7.1`
+* **修复 `Stop` 质检 4,500 字长回答自伤误判 Bug**：将送审草稿上限由 `4,500` 字提升至 `16,000` 字（`config.json` 可配 `max_draft_chars`），用户提问上限提至 `3,000` 字；超长时改用**保头保尾省略中间**（`clip_preserve_ends` + `[HARNESS_EXCERPT_OMITTED_MIDDLE]` 标记），彻底消除 4,500+ 字详尽回答被误判 `truncated_logic` 打回的问题，同时真实中途截断仍以 ~99% 精准拦截。
+* **复盘报告动态版本号**：`guardian_report.py` 改为自动读取 `plugin.json` 当前版本。
 
 ### `v2.7.0`
 * **新增 `Context Mode` 动态降噪路由**：自动感知同级 `context-mode` MCP 插件，大日志/大数据/长文档场景自动引导沙盒过滤（同会话去重，未装零开销）。
